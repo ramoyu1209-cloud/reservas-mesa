@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>RestuApp Profesional V9</title>
+    <style>
+        :root {
+            --libre: #e8f8f1; --l-txt: #27ae60;
+            --ocupada: #fdedec; --o-txt: #c0392b;
+            --reserva: #fef9e7; --r-txt: #f39c12;
+            --sel: #3498db;
+        }
+
+        body { font-family: sans-serif; background: #f0f2f5; margin: 0; padding: 10px; display: flex; flex-direction: column; align-items: center; }
+        
+        /* BARRA SUPERIOR */
+        .header { background: white; width: 95%; max-width: 500px; padding: 12px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 10px rgba(0,0,0,0.1); position: sticky; top: 10px; z-index: 1000; }
+        .btn { padding: 8px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 13px; }
+        .btn-u { background: #333; color: white; }
+        .btn-u.active { background: var(--sel); }
+        .btn-reset { background: #e74c3c; color: white; }
+
+        .container { width: 100%; max-width: 500px; margin-top: 20px; padding-bottom: 150px; }
+        
+        /* ZONAS */
+        .zona { background: white; border-radius: 15px; padding: 35px 10px 10px 10px; position: relative; margin-bottom: 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .zona::before { content: attr(data-label); position: absolute; top: 10px; left: 15px; font-size: 11px; font-weight: bold; color: #aaa; text-transform: uppercase; }
+
+        /* GRID DE MESAS */
+        .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; grid-auto-flow: dense; }
+        
+        .mesa {
+            min-height: 115px; border-radius: 10px; border: 2px solid transparent;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            text-align: center; padding: 5px; box-sizing: border-box; transition: 0.2s;
+        }
+
+        /* Tamaños Dinámicos */
+        .span2 { grid-column: span 2; }
+        .span3 { grid-column: span 3; }
+
+        /* Colores por estado */
+        .libre { background: var(--libre); color: var(--l-txt); }
+        .ocupada { background: var(--ocupada); color: var(--o-txt); }
+        .reser { background: var(--reserva); color: var(--r-txt); }
+        .seleccionada { border-color: var(--sel); background: #d6eaf8 !important; }
+
+        /* Textos dentro de la mesa */
+        h4 { margin: 0; font-size: 16px; font-weight: 900; }
+        .nom { font-size: 12px; font-weight: bold; color: #333; margin: 3px 0; }
+        .tel { font-size: 11px; color: #e74c3c; font-weight: bold; }
+        .hor { font-size: 10px; color: #666; margin-top: 2px; }
+
+        /* VENTANA MODAL */
+        #capa { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 2000; }
+        #modal { display: none; position: fixed; bottom: 0; left: 0; right: 0; background: white; padding: 25px; border-radius: 20px 20px 0 0; z-index: 3000; box-shadow: 0 -5px 20px rgba(0,0,0,0.3); }
+        
+        input, select { width: 100%; padding: 12px; margin: 6px 0; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; box-sizing: border-box; }
+        .btn-save { width: 100%; padding: 15px; background: #27ae60; color: white; border: none; border-radius: 10px; font-weight: bold; font-size: 16px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <button id="btnUni" class="btn btn-u" onclick="activarModoUni()">🔗 Unificar</button>
+        <div id="contadores" style="font-weight: bold; font-size: 14px;">Cargando...</div>
+        <button class="btn btn-reset" onclick="resetTotal()">Reiniciar App</button>
+    </div>
+
+    <div class="container">
+        <div class="zona" data-label="Comedor" id="z1"><div class="grid" id="g1"></div></div>
+        <div class="zona" data-label="Barra" id="z2"><div class="grid" id="g2"></div></div>
+        <div class="zona" data-label="Terraza" id="z3"><div class="grid" id="g3"></div></div>
+    </div>
+
+    <div id="capa" onclick="cerrarMenu()"></div>
+    <div id="modal">
+        <h3 id="mTitulo" style="margin-top: 0;">Mesa</h3>
+        <select id="mEstado">
+            <option value="libre">Libre</option>
+            <option value="ocupada">Ocupada</option>
+            <option value="reser">Reservada</option>
+        </select>
+        <input type="text" id="mNombre" placeholder="Nombre Cliente">
+        <input type="number" id="mPax" placeholder="Personas">
+        <input type="tel" id="mTel" placeholder="Teléfono 📞">
+        <div style="display: flex; gap: 5px;">
+            <input type="time" id="mHora">
+            <input type="date" id="mFecha">
+        </div>
+        <button class="btn-save" onclick="guardarDatos()">GUARDAR</button>
+        <button id="btnSeparar" onclick="separarMesas()" style="width:100%; background:none; border:none; color:red; font-weight:bold; padding:10px; display:none;">SEPARAR GRUPO</button>
+        <button onclick="cerrarMenu()" style="width:100%; background:none; border:none; color:#999; padding:10px;">Cancelar</button>
+    </div>
+
+    <script>
+        // Listado exacto de mesas solicitado
+        const MESAS_INICIALES = {
+            g1: ["1", "3", "3B", "5", "7", "2", "4", "4B", "6"],
+            g2: ["tv", "9", "10", "11", "12", "13", "14"],
+            g3: ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10"]
+        };
+
+        let db = JSON.parse(localStorage.getItem('restu_db_v9')) || {};
+        let seleccion = [];
+        let modoUni = false;
+
+        function dibujar() {
+            try {
+                for (let zona in MESAS_INICIALES) {
+                    const grid = document.getElementById(zona);
+                    grid.innerHTML = '';
+
+                    MESAS_INICIALES[zona].forEach(id => {
+                        // Crear datos si no existen
+                        if (!db[id]) {
+                            db[id] = { estado: 'libre', cliente: '', pax: '', tel: '', hora: '', fecha: '', master: null, esclavos: [] };
+                        }
+
+                        // Si es esclava, no se dibuja
+                        if (db[id].master) return;
+
+                        const info = db[id];
+                        const el = document.createElement('div');
+                        
+                        // Clases
+                        el.className = `mesa ${info.estado}`;
+                        if (seleccion.includes(id)) el.classList.add('seleccionada');
+                        if (info.esclavos.length === 1) el.classList.add('span2');
+                        if (info.esclavos.length >= 2) el.classList.add('span3');
+
+                        el.onclick = () => tocarMesa(id);
+
+                        // Contenido HTML
+                        let nombreMostrado = id.toUpperCase();
+                        if (info.esclavos.length > 0) nombreMostrado = id + "+" + info.esclavos.join("+");
+
+                        let html = `<h4>${nombreMostrado}</h4>`;
+                        if (info.estado !== 'libre') {
+                            html += `<div class="nom">${info.cliente || 'S/N'} (${info.pax || 0}p)</div>`;
+                            if (info.tel) html += `<div class="tel">📞 ${info.tel}</div>`;
+                            if (info.hora) html += `<div class="hor">⏰ ${info.hora} ${info.fecha ? '| ' + info.fecha.slice(5) : ''}</div>`;
+                        } else {
+                            html += `<div style="font-size:10px; opacity:0.4; margin-top:5px;">LIBRE</div>`;
+                        }
+
+                        el.innerHTML = html;
+                        grid.appendChild(el);
+                    });
+                }
+                actualizarBarra();
+            } catch (e) {
+                console.error("Error al dibujar:", e);
+            }
+        }
+
+        function tocarMesa(id) {
+            if (modoUni) {
+                if (seleccion.includes(id)) {
+                    seleccion = seleccion.filter(s => s !== id);
+                } else {
+                    seleccion.push(id);
+                }
+                dibujar();
+            } else {
+                seleccion = [id];
+                abrirMenu();
+            }
+        }
+
+        function activarModoUni() {
+            modoUni = !modoUni;
+            const b = document.getElementById('btnUni');
+            if (modoUni) {
+                seleccion = [];
+                b.innerText = "✅ Aplicar";
+                b.classList.add('active');
+                dibujar();
+            } else {
+                if (seleccion.length > 1) abrirMenu();
+                else cerrarMenu();
+            }
+        }
+
+        function abrirMenu() {
+            const principal = db[seleccion[0]];
+            document.getElementById('capa').style.display = 'block';
+            document.getElementById('modal').style.display = 'block';
+            document.getElementById('mTitulo').innerText = seleccion.length > 1 ? "Unificar" : "Mesa " + seleccion[0];
+            
+            document.getElementById('mEstado').value = principal.estado;
+            document.getElementById('mNombre').value = principal.cliente;
+            document.getElementById('mPax').value = principal.pax;
+            document.getElementById('mTel').value = principal.tel;
+            document.getElementById('mHora').value = principal.hora;
+            document.getElementById('mFecha').value = principal.fecha;
+            
+            document.getElementById('btnSeparar').style.display = principal.esclavos.length > 0 ? 'block' : 'none';
+        }
+
+        function guardarDatos() {
+            const master = seleccion[0];
+            const esclavosNuevos = seleccion.slice(1);
+
+            db[master] = {
+                estado: document.getElementById('mEstado').value,
+                cliente: document.getElementById('mNombre').value,
+                pax: document.getElementById('mPax').value,
+                tel: document.getElementById('mTel').value,
+                hora: document.getElementById('mHora').value,
+                fecha: document.getElementById('mFecha').value,
+                master: null,
+                esclavos: [...db[master].esclavos, ...esclavosNuevos]
+            };
+
+            esclavosNuevos.forEach(id => {
+                if (db[id]) db[id].master = master;
+            });
+
+            localStorage.setItem('restu_db_v9', JSON.stringify(db));
+            cerrarMenu();
+        }
+
+        function separarMesas() {
+            const master = seleccion[0];
+            db[master].esclavos.forEach(id => {
+                if (db[id]) {
+                    db[id].master = null;
+                    db[id].estado = 'libre';
+                }
+            });
+            db[master].esclavos = [];
+            db[master].estado = 'libre';
+            localStorage.setItem('restu_db_v9', JSON.stringify(db));
+            cerrarMenu();
+        }
+
+        function cerrarMenu() {
+            document.getElementById('capa').style.display = 'none';
+            document.getElementById('modal').style.display = 'none';
+            modoUni = false;
+            seleccion = [];
+            document.getElementById('btnUni').innerText = "🔗 Unificar";
+            document.getElementById('btnUni').classList.remove('active');
+            dibujar();
+        }
+
+        function actualizarBarra() {
+            const lista = Object.values(db).filter(m => !m.master);
+            const l = lista.filter(m => m.estado === 'libre').length;
+            const o = lista.filter(m => m.estado === 'ocupada').length;
+            const r = lista.filter(m => m.estado === 'reser').length;
+            document.getElementById('contadores').innerHTML = `🟢${l} 🔴${o} 🟡${r}`;
+        }
+
+        function resetTotal() {
+            if (confirm("Esto borrará todas las reservas. ¿Continuar?")) {
+                localStorage.clear();
+                db = {};
+                location.reload();
+            }
+        }
+
+        // Iniciar
+        dibujar();
+    </script>
+</body>
+</html>
